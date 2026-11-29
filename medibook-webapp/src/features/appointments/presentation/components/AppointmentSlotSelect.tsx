@@ -1,11 +1,19 @@
 import { useEffect } from 'react';
 
+import { useCan } from '@/shared/hooks/usePermission';
 import { useNow } from '@/shared/hooks/useNow';
+import { todayIn } from '@/shared/lib/hospitalTime';
 import { Select } from '@/shared/ui/Select';
 
+import { useHospitalRuleSettingsQuery } from '@/features/settings/application/queries/useHospitalRuleSettingsQuery';
 import { useSlotGridQuery } from '@/features/slots/application/queries/useSlotGridQuery';
 
-import { bookableSlots, NO_SLOT_COPY } from './slotPicker.view';
+import {
+  bookableSlots,
+  lastBookableDate,
+  NO_SLOT_COPY,
+  withBookingWindow,
+} from './slotPicker.view';
 
 /** Slots end while the form is open; re-check every minute. */
 const CLOCK_TICK_MS = 60_000;
@@ -44,9 +52,19 @@ export function AppointmentSlotSelect({
   const now = useNow(CLOCK_TICK_MS);
   // Placeholder data is the previous date's or doctor's grid: never offer it.
   const isLoading = grid.isPending || grid.isPlaceholderData;
+  // The booking window, to tell "past the window" from "no session" (D-05). Settings need
+  // `hospital_settings.view`, so other roles keep the plain reason.
+  const canReadSettings = useCan('Hospital Settings.view');
+  const windowDays = useHospitalRuleSettingsQuery(canReadSettings).data?.bookingWindowDays ?? null;
+  const lastDate =
+    windowDays === null ? null : lastBookableDate(todayIn(timeZone, now), windowDays);
   const choice =
     !isLoading && grid.data
-      ? bookableSlots(grid.data.days, doctorId, excluded, now, timeZone)
+      ? withBookingWindow(
+          bookableSlots(grid.data.days, doctorId, excluded, now, timeZone),
+          date,
+          lastDate,
+        )
       : { options: [], emptyReason: null };
   const isGone = value !== '' && !isLoading && !choice.options.some((o) => o.id === value);
 

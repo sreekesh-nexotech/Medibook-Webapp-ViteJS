@@ -20,6 +20,8 @@ const sessionRowSchema = z.object({
     id: z.string(),
     label: z.string().nullish(),
     status: z.string().nullish(),
+    starts_at: z.string().nullish(),
+    ends_at: z.string().nullish(),
   }),
   doctor: z.object({
     id: z.string().nullish(),
@@ -87,6 +89,8 @@ function toSession(row: z.infer<typeof sessionRowSchema>): DisplaySession {
     lastCalledToken: row.last_called?.token_no != null ? String(row.last_called.token_no) : null,
     lastCalledAt: row.last_called?.at ?? null,
     waitingCount: row.waiting_count ?? 0,
+    startsAt: row.session.starts_at ?? null,
+    endsAt: row.session.ends_at ?? null,
   };
 }
 

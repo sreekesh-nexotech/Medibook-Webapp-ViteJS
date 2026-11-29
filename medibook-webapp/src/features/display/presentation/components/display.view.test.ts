@@ -29,7 +29,20 @@ const base: DisplaySession = {
   lastCalledToken: null,
   lastCalledAt: null,
   waitingCount: 0,
+  startsAt: null,
+  endsAt: null,
 };
+
+/** A scheduled session of doctor `b` today, hospital-local (+05:30). */
+const slot = (id: string, from: string, to: string): DisplaySession => ({
+  ...base,
+  id,
+  doctorId: 'b',
+  status: 'scheduled',
+  startsAt: `2026-11-28T${from}:00+05:30`,
+  endsAt: `2026-11-28T${to}:00+05:30`,
+});
+const at = (hhmm: string) => Date.parse(`2026-11-28T${hhmm}:00+05:30`);
 
 describe('display view', () => {
   it('labels each session state for the hall', () => {
@@ -62,6 +75,33 @@ describe('display view', () => {
       doctorsOffToday: [],
     });
     expect(rows.map((r) => r.key)).toEqual(['s:b-evening', 's:c-open']);
+  });
+
+  it('before the desk opens anything, shows the session running now or next (UAT 7.2)', () => {
+    // the server lists sessions by code, so "evening" comes before "morning"
+    const sessions = [slot('evening', '15:00', '21:00'), slot('morning', '08:00', '14:00')];
+    const pick = (now: string) => boardRows({ sessions, doctorsOffToday: [] }, at(now))[0]?.key;
+    expect(pick('07:30')).toBe('s:morning'); // both ahead: the earlier
+    expect(pick('13:40')).toBe('s:morning'); // morning running
+    expect(pick('14:30')).toBe('s:evening'); // morning over (never opened): the next
+    expect(pick('22:00')).toBe('s:evening'); // both over: the later
+  });
+
+  it('still prefers an open session, and keeps the server order without times', () => {
+    const opened = { ...slot('evening', '15:00', '21:00'), status: 'open' as const };
+    const rows = boardRows(
+      { sessions: [slot('morning', '08:00', '14:00'), opened], doctorsOffToday: [] },
+      at('10:00'),
+    );
+    expect(rows.map((r) => r.key)).toEqual(['s:evening']);
+    const noTimes = boardRows({
+      sessions: [
+        { ...base, id: 'first', doctorId: 'b', status: 'scheduled' },
+        { ...base, id: 'second', doctorId: 'b', status: 'scheduled' },
+      ],
+      doctorsOffToday: [],
+    });
+    expect(noTimes.map((r) => r.key)).toEqual(['s:first']);
   });
 
   it('lists working doctors by name, then finished ones, then doctors off today', () => {

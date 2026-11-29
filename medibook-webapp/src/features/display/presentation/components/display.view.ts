@@ -27,9 +27,42 @@ export type BoardRow =
   | { readonly kind: 'session'; readonly key: string; readonly session: DisplaySession }
   | { readonly kind: 'off'; readonly key: string; readonly doctor: DisplayDoctorOffToday };
 
-/** Which of a doctor's sessions today the row shows: the running one, else the next, else done. */
-const SESSION_RANK: Record<string, number> = { open: 0, paused: 1, scheduled: 2, closed: 3 };
-const rankOf = (s: DisplaySession) => SESSION_RANK[s.status] ?? 2;
+/**
+ * Which of a doctor's sessions today the row shows: an open or paused one; else a scheduled one
+ * whose time has come or is still ahead (the earliest first); else one that is over (the latest
+ * first). Before the desk opens anything, a doctor with a morning and an evening session must show
+ * the morning one during the morning, not the first by name (UAT 28 Nov 2026, case 7.2). Without
+ * times (an older backend) a scheduled session ranks as "ahead" and the server's order decides.
+ */
+const LIVE_RANK: Record<string, number> = { open: 0, paused: 1 };
+const RANK_AHEAD = 2;
+const RANK_OVER = 3;
+
+const timeOf = (iso: string | null): number | null => {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? null : t;
+};
+
+function rankOf(s: DisplaySession, now: number): number {
+  const live = LIVE_RANK[s.status];
+  if (live !== undefined) return live;
+  if (s.status === 'closed') return RANK_OVER;
+  const ends = timeOf(s.endsAt);
+  return ends !== null && ends <= now ? RANK_OVER : RANK_AHEAD;
+}
+
+/** `true` when `a` should be the doctor's row rather than `b`. */
+function preferred(a: DisplaySession, b: DisplaySession, now: number): boolean {
+  const ra = rankOf(a, now);
+  const rb = rankOf(b, now);
+  if (ra !== rb) return ra < rb;
+  const sa = timeOf(a.startsAt);
+  const sb = timeOf(b.startsAt);
+  if (sa === null || sb === null) return false; // keep the server's order
+  // still to come: the earliest; over: the latest
+  return ra === RANK_OVER ? sa > sb : sa < sb;
+}
 
 /**
  * The rows of the board, one per doctor as on the client's reference screen: a doctor with two
@@ -37,12 +70,15 @@ const rankOf = (s: DisplaySession) => SESSION_RANK[s.status] ?? 2;
  * so a row does not jump when its session opens; then doctors whose day is over; then the doctors
  * with no session today (greyed out, client decision 5) in the hospital's own order.
  */
-export function boardRows(board: Pick<DisplayBoard, 'sessions' | 'doctorsOffToday'>): BoardRow[] {
+export function boardRows(
+  board: Pick<DisplayBoard, 'sessions' | 'doctorsOffToday'>,
+  now: number = Date.now(),
+): BoardRow[] {
   const byDoctor = new Map<string, DisplaySession>();
   for (const s of board.sessions) {
     const id = s.doctorId || `name:${s.doctorName}`;
     const kept = byDoctor.get(id);
-    if (!kept || rankOf(s) < rankOf(kept)) byDoctor.set(id, s);
+    if (!kept || preferred(s, kept, now)) byDoctor.set(id, s);
   }
   const done = (s: DisplaySession) => (s.status === 'closed' ? 1 : 0);
   const working: BoardRow[] = [...byDoctor.values()]

@@ -131,6 +131,8 @@ function compactPhone(value: string): string {
 /** A hospital phone: a 10-digit Indian mobile, or any number written with its country code. */
 function hospitalPhone(value: string): string | undefined {
   const compact = compactPhone(value);
+  // name the field: "Mobile number is required." read as the administrator's optional Mobile
+  if (compact === '') return 'Enter the hospital phone number.';
   if (compact.startsWith('+')) {
     return E164_PATTERN.test(compact)
       ? undefined
