@@ -11,7 +11,7 @@ export interface SlotOption {
 }
 
 /** Why a doctor's day offers no slot, so the picker can say so. */
-export type NoSlotReason = 'no-session' | 'sessions-closed' | 'all-taken';
+export type NoSlotReason = 'no-session' | 'beyond-window' | 'sessions-closed' | 'all-taken';
 
 export interface SlotChoice {
   readonly options: readonly SlotOption[];
@@ -55,8 +55,34 @@ export function bookableSlots(
   return { options, emptyReason };
 }
 
+/**
+ * The last date the booking window reaches: hospital-local `today` + `windowDays` (the backend's
+ * horizon, SLOT-01). `yyyy-mm-dd` in and out; `null` when `today` is not a date.
+ */
+export function lastBookableDate(today: string, windowDays: number): string | null {
+  const [y, m, d] = today.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(Date.UTC(y, m - 1, d + windowDays)).toISOString().slice(0, 10);
+}
+
+/**
+ * A day past the booking window has no slots because none are generated that far ahead, not
+ * because the doctor does not work: say so (UAT 28 Nov 2026, D-05). Without the window (a role
+ * that cannot read the hospital settings) the reason stays as it was.
+ */
+export function withBookingWindow(
+  choice: SlotChoice,
+  date: string,
+  lastDate: string | null,
+): SlotChoice {
+  return choice.emptyReason === 'no-session' && lastDate !== null && date > lastDate
+    ? { ...choice, emptyReason: 'beyond-window' }
+    : choice;
+}
+
 export const NO_SLOT_COPY: Readonly<Record<NoSlotReason, string>> = {
   'no-session': 'The doctor has no session on this day',
+  'beyond-window': 'Past the booking window — pick an earlier date',
   'sessions-closed': 'The doctor’s sessions this day are closed',
   'all-taken': 'No open slots left this day',
 };

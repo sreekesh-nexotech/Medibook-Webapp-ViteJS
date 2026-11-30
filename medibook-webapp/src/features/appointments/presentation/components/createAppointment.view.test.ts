@@ -9,7 +9,12 @@ import {
   servicesForDoctor,
   uniqueLabels,
 } from '@/features/appointments/presentation/components/createAppointment.view';
-import { bookableSlots } from '@/features/appointments/presentation/components/slotPicker.view';
+import {
+  bookableSlots,
+  lastBookableDate,
+  NO_SLOT_COPY,
+  withBookingWindow,
+} from '@/features/appointments/presentation/components/slotPicker.view';
 
 const KOLKATA = 'Asia/Kolkata';
 
@@ -132,5 +137,17 @@ describe('walk-in slot picker (UAT-18)', () => {
     expect(bookableSlots([day('open')], 'd1', ['running', 'later'], now, KOLKATA).emptyReason).toBe(
       'all-taken',
     );
+  });
+
+  it('says a date past the booking window is past it, not "no session" (D-05)', () => {
+    expect(lastBookableDate('2026-11-28', 30)).toBe('2026-12-28');
+    expect(lastBookableDate('2026-12-20', 30)).toBe('2027-01-19');
+    expect(lastBookableDate('not a date', 30)).toBeNull();
+    const none = bookableSlots([], 'd1', [], Date.parse('2026-11-28T08:00:00Z'), KOLKATA);
+    expect(withBookingWindow(none, '2027-01-15', '2026-12-28').emptyReason).toBe('beyond-window');
+    expect(NO_SLOT_COPY['beyond-window']).toBe('Past the booking window — pick an earlier date');
+    // inside the window, or without the window (no settings access): unchanged
+    expect(withBookingWindow(none, '2026-12-03', '2026-12-28').emptyReason).toBe('no-session');
+    expect(withBookingWindow(none, '2027-01-15', null).emptyReason).toBe('no-session');
   });
 });

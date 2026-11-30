@@ -37,6 +37,12 @@ export interface DisplaySession {
   /** ISO time of the latest call — a change means a new "Now calling". */
   readonly lastCalledAt: string | null;
   readonly waitingCount: number;
+  /**
+   * The session's window (ISO), so a doctor with two sessions today shows the one running now or
+   * next (UAT 28 Nov 2026, case 7.2); `null` from an older backend.
+   */
+  readonly startsAt: string | null;
+  readonly endsAt: string | null;
 }
 
 /** Doctor status as the server reports it. */
